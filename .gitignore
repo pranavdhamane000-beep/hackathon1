@@ -1,0 +1,9 @@
+node_modules/
+.next/
+*.tsbuildinfo
+.env*
+!.env.example
+.superpowers/
+.taste-skill/
+.local/
+next-env.d.ts
