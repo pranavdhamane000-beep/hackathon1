@@ -53,5 +53,5 @@ const reason=why+'No free '+resource+' at '+period(p.start)+'. '+(mode==='later'
 reasons[id]=reason;next.rows[id]={placement:null,last:p,reason}
 }}
 if(validate(next).length)throw Error('Invalid proposal')
-return {base:day.revision,add,mode,next,affected,invalidated,moves,reasons,duplicate}
+return {base:day.revision,add,mode,next:structuredClone(next),affected,invalidated,moves,reasons,duplicate}
 }
