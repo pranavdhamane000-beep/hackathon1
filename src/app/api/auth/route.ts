@@ -2,7 +2,7 @@ import { z } from "zod";
 import { NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { randomUUID, timingSafeEqual } from "node:crypto";
-import { createDay, query } from "../../../server/days";
+import { collegeWorkspace, query } from "../../../server/days";
 import {
   cookieName,
   digest,
@@ -60,26 +60,7 @@ export async function POST(req: NextRequest) {
       const salt = token();
       const hash =
         salt + ":" + (await passwordKey(password, salt)).toString("hex");
-      let workspace = null;
-      if (role === "admin") {
-        if (
-          (await query("SELECT 1 FROM cr_accounts WHERE role='admin'")).length
-        )
-          return json(
-            {
-              error:
-                "The college administrator already exists. Please sign in.",
-            },
-            409,
-          );
-        const legacy = z.uuid().safeParse(jar.get("class_session")?.value).data;
-        workspace =
-          legacy &&
-          (await query("SELECT 1 FROM demo_days WHERE session_id=$1", [legacy]))
-            .length
-            ? legacy
-            : await createDay();
-      }
+      const workspace = role === "admin" ? await collegeWorkspace() : null;
       id = randomUUID();
       access = role;
       await query(

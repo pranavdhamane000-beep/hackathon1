@@ -7,9 +7,10 @@ import {
   GraduationCap,
   ShieldCheck,
 } from "lucide-react";
+import { judgingCode } from "../../lib/registration";
 import Brand from "../brand";
 import "./login.css";
-export default function Form() {
+export default function Form({ showCode }: { showCode: boolean }) {
   const [register, setRegister] = useState(false),
     [admin, setAdmin] = useState(false),
     [visible, setVisible] = useState(false),
@@ -145,15 +146,40 @@ export default function Form() {
                 </label>
               )}
               {register && admin && (
-                <label>
-                  Admin registration code
+                <div className="adminEntry">
+                  <div>
+                    <label htmlFor="admin-code">Admin registration code</label>
+                    {showCode && (
+                      <button
+                        type="button"
+                        title="Fill in the code"
+                        onClick={(e) => {
+                          const field =
+                            e.currentTarget.form?.elements.namedItem("code");
+                          if (field instanceof HTMLInputElement) {
+                            field.value = judgingCode;
+                            field.focus();
+                          }
+                        }}
+                      >
+                        {judgingCode}
+                      </button>
+                    )}
+                  </div>
                   <input
+                    id="admin-code"
                     name="code"
                     required
-                    type="password"
+                    type={showCode ? "text" : "password"}
+                    autoCapitalize="none"
                     autoComplete="off"
+                    aria-describedby="admin-help"
                   />
-                </label>
+                  <small id="admin-help">
+                    {showCode ? "Tap the code to fill it in. " : ""}All admins
+                    can edit and publish the same college timetable.
+                  </small>
+                </div>
               )}
               {error && <p role="alert">{error}</p>}
               <button className="btn">

@@ -9,7 +9,8 @@ CREATE TABLE IF NOT EXISTS cr_accounts (
  created_at timestamptz NOT NULL DEFAULT now(),
  CHECK ((role='admin')=(workspace_id IS NOT NULL))
 );
-CREATE UNIQUE INDEX IF NOT EXISTS cr_single_admin ON cr_accounts(role) WHERE role='admin';
+-- Keep existing accounts and their timetable intact when enabling shared access.
+DROP INDEX IF EXISTS cr_single_admin;
 CREATE TABLE IF NOT EXISTS cr_sessions (
  token_hash text PRIMARY KEY,
  account_id uuid NOT NULL REFERENCES cr_accounts(id) ON DELETE CASCADE,

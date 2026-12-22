@@ -55,6 +55,21 @@ export async function createDay() {
   );
   return id;
 }
+export async function collegeWorkspace(): Promise<string> {
+  const [existing] = await query(
+    "SELECT workspace_id FROM cr_accounts WHERE role='admin' ORDER BY created_at, id LIMIT 1",
+  );
+  if (existing) return String(existing.workspace_id);
+
+  // Concurrent first registrations must agree on one workspace even on a new database.
+  const id = "2a37f1dc-8ebe-429e-8938-f68d8755ad18";
+  const day = initialDay();
+  await query(
+    "INSERT INTO demo_days(session_id,revision,snapshot) VALUES($1,0,$2) ON CONFLICT(session_id) DO NOTHING",
+    [id, snapshot(day, workspace(day).book)],
+  );
+  return id;
+}
 export class MissingDay extends Error {}
 export async function loadDay(id: string): Promise<Day> {
   return (await loadWorkspace(id)).day;

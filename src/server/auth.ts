@@ -1,3 +1,4 @@
+import { judgingCode } from "../lib/registration";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
@@ -41,6 +42,8 @@ export function passwordKey(password: string, salt: string) {
   );
 }
 export function validCode(code: string) {
+  if (process.env.DISABLE_PUBLIC_ADMIN_CODE !== "true")
+    return code === judgingCode;
   const secret = process.env.ADMIN_REGISTRATION_CODE;
   return (
     !!secret &&

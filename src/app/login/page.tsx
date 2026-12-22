@@ -4,5 +4,5 @@ import Form from "./form";
 export default async function Login() {
   const user = await account();
   if (user) redirect(user.role === "admin" ? "/dashboard" : "/student");
-  return <Form />;
+  return <Form showCode={process.env.DISABLE_PUBLIC_ADMIN_CODE !== "true"} />;
 }

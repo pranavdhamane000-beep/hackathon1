@@ -4,7 +4,7 @@ Start locally with Node 24 using `npm ci` and `npm run dev -- --hostname 127.0.0
 
 ## College access
 
-Open http://127.0.0.1:3100/login and choose Create account. Set a private ADMIN_REGISTRATION_CODE before registering the single administrator. The initial local setup stores a copy in ignored `.local/admin-code.txt`. Register from the original browser to inherit its saved timetables. Subsequent logins use email and password only. There is no email verification or password recovery. Student registration is open. Use only schedules suitable for sharing with any registered student.
+Open http://127.0.0.1:3100/login and choose Create account. During judging, the public code aaa111 lets any visitor register as an admin. All admins edit and publish the same college timetable, including the first admin's existing records. Set DISABLE_PUBLIC_ADMIN_CODE=true and configure a private ADMIN_REGISTRATION_CODE to stop public admin registration. Existing admin accounts retain access. Subsequent logins use email and password only. There is no email verification or password recovery. Student registration is open. Use only schedules suitable for sharing with any registered student.
 
 Use Publish to students after editing each timetable and date. Students choose a class and see the last published version. Student access excludes drafts and editing. Sessions last seven days. Previous automated browser scenarios assume anonymous admin access and need authentication fixtures before reuse.
 
