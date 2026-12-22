@@ -1,0 +1,136 @@
+.importer {
+  display: flex;
+  justify-content: end;
+  margin: -10px 0 16px;
+}
+.importer > .outline {
+  background: white;
+  color: var(--blue);
+}
+.work .importer dialog {
+  width: min(960px, 96vw);
+  padding: 0;
+  max-height: 92dvh;
+}
+.importer dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.importer .bar {
+  padding: 12px 22px;
+  border-bottom: var(--border);
+}
+.importer .bar button {
+  width: 42px;
+}
+.editor {
+  overflow: auto;
+  padding: 20px 24px;
+}
+.editor section {
+  margin-top: 20px;
+}
+.editor section + section {
+  border-top: var(--border);
+  padding-top: 22px;
+}
+.editor .fields {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1.4fr 1.3fr 1fr 1.2fr 34px;
+  gap: 9px;
+  align-items: end;
+  padding: 9px 0;
+}
+.editor .f1 {
+  grid-template-columns: repeat(3, 1fr) 34px;
+}
+.editor label {
+  font-size: 14px;
+  font-weight: 600;
+  min-width: 0;
+}
+.editor input,
+.editor select {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid #bfcede;
+  border-radius: 9px;
+  padding: 9px 7px;
+  height: 44px;
+  font: 400 15px var(--body);
+  margin-top: 5px;
+}
+.tools,
+.tools a {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  color: var(--blue);
+  font-weight: 600;
+  font-size: 14px;
+}
+.tools label {
+  position: relative;
+  cursor: pointer;
+  padding: 9px 12px;
+  background: #edf4ff;
+  border-radius: 9px;
+}
+.tools input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+}
+.tools label:focus-within {
+  outline: 2px solid var(--blue);
+}
+.tools.bottom {
+  justify-content: end;
+  padding: 14px 20px;
+  border-top: var(--border);
+}
+.importer .record {
+  padding: 12px 0;
+  border-bottom: var(--border);
+  overflow-wrap: anywhere;
+}
+.work .importer .error {
+  margin: 0 20px;
+}
+.work .row,
+.work .change,
+.work .notice,
+.work .restrictions {
+  overflow-wrap: anywhere;
+}
+.work .bar select {
+  max-width: 50%;
+}
+@media (max-width: 800px) {
+  .editor .fields {
+    grid-template-columns: 1fr 1fr;
+    background: #f5f8fc;
+    padding: 10px;
+    border-radius: 10px;
+    margin: 12px 0;
+  }
+  .editor {
+    padding: 14px;
+  }
+  .editor .fields button {
+    justify-self: start;
+    color: #943010;
+  }
+  .tools.bottom button {
+    font-size: 14px;
+  }
+  .work .importer .bar {
+    padding: 6px 14px;
+  }
+  .importer {
+    margin-top: 0;
+  }
+}

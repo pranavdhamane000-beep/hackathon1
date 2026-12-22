@@ -76,9 +76,10 @@ try {
     .first()
     .waitFor();
   await snap("done");
-  await button("Reset demo");
-  await button("Reset timetable");
-  await page.getByText("Timetable reset.").waitFor();
+  assert.equal(await page.locator("header button.reset").count(), 0);
+  await page.context().clearCookies();
+  await page.reload();
+  await page.locator("textarea:enabled").waitFor();
   await report(patil);
   await page.route(
     "**/api/day",
@@ -112,14 +113,12 @@ try {
     r.url().endsWith("/api/interpret"),
   );
   await button("Review changes");
-  await button("Reset demo");
-  await button("Reset timetable");
-  await page.getByText("Timetable reset.").waitFor();
+  await page.locator("textarea").fill("Updated report");
   await (await lateResponse).finished();
   await page.waitForLoadState("networkidle");
-  assert.equal(await page.locator(".proposal,.updated").count(), 0);
+  assert.equal(await page.locator(".proposal").count(), 0);
   console.log(
-    "PASS viewport checks, approval, notices, sequential repairs, reset",
+    "PASS viewport checks, approval, notices, sequential repairs, stale responses",
   );
 } finally {
   await browser.close();

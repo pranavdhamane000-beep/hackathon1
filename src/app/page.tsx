@@ -14,7 +14,7 @@ import Demo from "./demo";
 const questions = [
   [
     "Can I try ClassRescue without signing up?",
-    "Yes. Open the dashboard to try the four sample lectures. Each browser has a separate demo timetable.",
+    "Yes. Try a sample disruption below. Sign in to manage the college timetable or view your published classes.",
   ],
   [
     "What if no teacher or room is available?",
@@ -61,8 +61,8 @@ export default function Home() {
             <a href="#examples">Examples</a>
             <a href="#faq">FAQ</a>
           </nav>
-          <Link className="btn compact" href="/dashboard">
-            Open dashboard <ArrowUpRight size={19} />
+          <Link className="btn compact" href="/login">
+            Sign in <ArrowUpRight size={19} />
           </Link>
         </div>
       </header>

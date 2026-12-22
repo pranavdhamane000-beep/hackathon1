@@ -598,3 +598,41 @@ footer .brand {
     animation: none !important;
   }
 }
+.work .nav .logout {
+  margin-left: auto;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.work .publishTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: end;
+  gap: 12px;
+  margin: 0 0 16px;
+}
+.work .publishTools .importer {
+  margin: 0;
+  order: -1;
+}
+.work .publishTools > .btn {
+  min-height: 44px;
+  font-size: 15px;
+}
+@media (max-width: 560px) {
+  .work .publishTools > * {
+    width: 100%;
+  }
+  .work .publishTools .importer > .outline {
+    width: 100%;
+  }
+  .work .nav .logout {
+    font-size: 14px;
+  }
+  .work .nav {
+    gap: 8px;
+  }
+}

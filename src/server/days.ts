@@ -1,3 +1,4 @@
+import { workspace, Book } from "../lib/workspace";
 import { readFile, mkdir } from "node:fs/promises";
 import pg from "pg";
 import { Day, initialDay } from "../lib/day";
@@ -8,7 +9,10 @@ type Query = (
   sql: string,
   args?: unknown[],
 ) => Promise<{ rows: Record<string, unknown>[] }>;
-const globalDb = globalThis as typeof globalThis & { classDb?: Promise<Query> };
+const globalDb = globalThis as typeof globalThis & {
+  classDb?: Promise<Query>;
+  remoteDb?: Promise<Query>;
+};
 const schema = () => readFile("db/001_days.sql", "utf8");
 async function connect(): Promise<Query> {
   if (url) {
@@ -27,11 +31,13 @@ async function connect(): Promise<Query> {
   if (!testing) await mkdir(".local", { recursive: true });
   const db = new PGlite(testing ? "memory://" : ".local/pg");
   await db.exec(await schema());
+  await db.exec(await readFile("db/002_accounts.sql", "utf8"));
   return (q, args) => db.query<Record<string, unknown>>(q, args);
 }
-async function query(sql: string, args?: unknown[]) {
-  const run = await (globalDb.classDb ??= connect().catch((e) => {
-    delete globalDb.classDb;
+export async function query(sql: string, args?: unknown[]) {
+  const key = url ? "remoteDb" : "classDb";
+  const run = await (globalDb[key] ??= connect().catch((e) => {
+    delete globalDb[key];
     throw e;
   }));
   return (await run(sql, args)).rows;
@@ -39,35 +45,44 @@ async function query(sql: string, args?: unknown[]) {
 export async function migrate() {
   await query(await schema());
 }
-const snapshot = ({ version, blocks, rows }: Day) =>
-  JSON.stringify({ version, blocks, rows });
+const snapshot = (day: Day, book?: Book) =>
+  JSON.stringify({ ...day, revision: undefined, book });
 export async function createDay() {
   const id = crypto.randomUUID();
   await query(
     "INSERT INTO demo_days(session_id,revision,snapshot) VALUES($1,0,$2)",
-    [id, snapshot(initialDay())],
+    [id, snapshot(initialDay(), workspace(initialDay()).book)],
   );
   return id;
 }
 export class MissingDay extends Error {}
 export async function loadDay(id: string): Promise<Day> {
+  return (await loadWorkspace(id)).day;
+}
+export async function loadWorkspace(id: string) {
   const [row] = await query(
     "SELECT revision,snapshot FROM demo_days WHERE session_id=$1",
     [id],
   );
   if (!row) throw new MissingDay();
-  const day = { ...(row.snapshot as Day), revision: Number(row.revision) };
+  const { book, ...data } = row.snapshot as Day & { book?: Book };
+  const day = { ...data, revision: Number(row.revision) };
   if (validate(day).length) throw Error("Invalid saved day");
-  return day;
+  return workspace(day, book);
 }
-export async function saveDay(id: string, base: number, next: Day) {
+export async function saveDay(
+  id: string,
+  base: number,
+  next: Day,
+  book?: Book,
+) {
   if (validate(next).length || next.revision !== base + 1)
     throw Error("Invalid save");
   return (
     (
       await query(
         "UPDATE demo_days SET snapshot=$1,revision=revision+1,updated_at=now() WHERE session_id=$2 AND revision=$3 RETURNING revision",
-        [snapshot(next), id, base],
+        [snapshot(next, book), id, base],
       )
     ).length === 1
   );

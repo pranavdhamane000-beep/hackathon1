@@ -3,17 +3,15 @@ import {
   Day,
   Id,
   Placement,
-  ids,
+  sample,
+  bounds,
   last,
-  lectures,
-  rooms,
-  teachers,
-  starts,
   label,
   period,
 } from "./day";
 import { Occupied, issues, mergeBlocks, validate } from "./rules";
 export type Preview = {
+  choices: Record<string, Placement>;
   base: number;
   add: Block[];
   mode: "same" | "later";
@@ -35,7 +33,12 @@ export function preview(
   day: Day,
   add: Block[],
   mode: Preview["mode"],
+  choices: Record<string, Placement> = {},
 ): Preview {
+  const catalog = day.catalog ?? sample,
+    { lectures, teachers, rooms, starts } = catalog,
+    ids = lectures.map((l) => l.id);
+  let budget = 100000;
   const blocks = mergeBlocks([...day.blocks, ...add]);
   const duplicate = JSON.stringify(blocks) === JSON.stringify(day.blocks);
   const old = (id: Id) => last(day.rows[id]);
@@ -43,7 +46,8 @@ export function preview(
     ? []
     : ids.filter(
         (id) =>
-          !day.rows[id].placement || issues(id, old(id), {}, blocks).length,
+          !day.rows[id].placement ||
+          issues(id, old(id), {}, blocks, catalog).length,
       );
   const invalidated = affected.filter(
     (id) =>
@@ -51,8 +55,23 @@ export function preview(
       changed(old(id), lectures[ids.indexOf(id)].original),
   );
   const fixed: Occupied = {};
+  const end = bounds(catalog).to;
+  for (const [id, p] of Object.entries(choices)) {
+    if (
+      !affected.includes(id) ||
+      p.start < old(id).start ||
+      p.start + (p.duration ?? 60) > end ||
+      (mode === "same" && p.start !== old(id).start)
+    )
+      throw Error("Invalid selection");
+    fixed[id] = p;
+  }
+  const pending = affected.filter((id) => !Object.hasOwn(choices, id));
   for (const id of ids)
     if (!affected.includes(id) && day.rows[id].placement) fixed[id] = old(id);
+  for (const [id, p] of Object.entries(choices))
+    if (issues(id, p, fixed, blocks, catalog).length)
+      throw Error("Selection conflicts");
   const occupied = { ...fixed };
   let winner: Occupied = { ...fixed },
     best = [Infinity];
@@ -64,14 +83,25 @@ export function preview(
     edits = 0,
     delay = 0,
   ) {
+    if (budget <= 0) return;
     if (missing > best[0]) return;
-    if (index === affected.length) {
+    if (index === pending.length) {
+      const workload = new Map<string, number>();
+      for (const l of lectures) {
+        const p = occupied[l.id];
+        if (p && p.teacher !== l.original.teacher)
+          workload.set(
+            p.teacher,
+            (workload.get(p.teacher) ?? 0) + (p.duration ?? 60),
+          );
+      }
       const score = [
         missing,
         moved,
         edits,
         delay,
         ...affected.map((id) => (occupied[id] ? 0 : 1)),
+        [...workload.values()].reduce((s, v) => s + v * v, 0),
       ];
       if (better(score, best)) {
         winner = { ...occupied };
@@ -79,14 +109,19 @@ export function preview(
       }
       return;
     }
-    const id = affected[index],
+    const id = pending[index],
       p = old(id);
     for (const start of starts) {
       if (start < p.start || (!later && start !== p.start)) continue;
-      for (const teacher of teachers)
-        for (const room of rooms) {
-          const q = { start, teacher, room };
-          if (issues(id, q, occupied, blocks).length) continue;
+      for (const teacher of [
+        p.teacher,
+        ...teachers.filter((t) => t !== p.teacher),
+      ])
+        for (const room of [p.room, ...rooms.filter((r) => r !== p.room)]) {
+          if (--budget < 0) return;
+          const q = { ...p, start, teacher, room };
+          if (start + (q.duration ?? 60) > end) continue;
+          if (issues(id, q, occupied, blocks, catalog).length) continue;
           occupied[id] = q;
           search(
             index + 1,
@@ -105,6 +140,22 @@ export function preview(
   if (best[0] && mode === "later") search(0, true);
   const next: Day = {
     ...day,
+    ...(!duplicate
+      ? {
+          reports: [
+            ...(day.reports ?? day.blocks),
+            ...add.filter(
+              (a) =>
+                !day.blocks.some(
+                  (b) =>
+                    a.resource === b.resource &&
+                    b.from <= a.from &&
+                    b.to >= a.to,
+                ),
+            ),
+          ],
+        }
+      : {}),
     rows: { ...day.rows },
     blocks,
     revision: day.revision + Number(!duplicate),
@@ -119,13 +170,13 @@ export function preview(
       .filter(
         (b) =>
           [p.teacher, p.room].includes(b.resource) &&
-          b.from < p.start + 60 &&
+          b.from < p.start + (p.duration ?? 60) &&
           p.start < b.to,
       )
       .map((b) => label(b.resource))
       .join(" and ");
     const why = cause
-      ? cause + " unavailable at " + period(p.start) + ". "
+      ? cause + " unavailable at " + period(p.start, p.duration) + ". "
       : "";
     if (q) {
       if (p.start !== q.start) moves.push(id);
@@ -138,12 +189,12 @@ export function preview(
         " and " +
         l.group +
         " are free from " +
-        period(q.start) +
+        period(q.start, q.duration) +
         ".";
     } else {
       const available = teachers.some(
         (teacher) =>
-          !issues(id, { ...p, teacher }, winner, blocks).some((s) =>
+          !issues(id, { ...p, teacher }, winner, blocks, catalog).some((s) =>
             s.startsWith("teacher"),
           ),
       );
@@ -153,21 +204,26 @@ export function preview(
           ? "lab"
           : "classroom";
       const reason =
-        why +
-        "No free " +
-        resource +
-        " at " +
-        period(p.start) +
-        ". " +
-        (mode === "later"
-          ? "No later combination covers this class without losing another lecture."
-          : "Only the current time was checked.");
+        budget <= 0
+          ? "Search limit reached. Review this lecture manually."
+          : why +
+            (resource === "teacher" && catalog.qualifications
+              ? "No eligible "
+              : "No free ") +
+            resource +
+            " at " +
+            period(p.start, p.duration) +
+            ". " +
+            (mode === "later"
+              ? "No later combination covers this class without losing another lecture."
+              : "Only the current time was checked.");
       reasons[id] = reason;
       next.rows[id] = { placement: null, last: p, reason };
     }
   }
   if (validate(next).length) throw Error("Invalid proposal");
   return {
+    choices,
     base: day.revision,
     add,
     mode,

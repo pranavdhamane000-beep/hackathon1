@@ -1,5 +1,10 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import Controls, { Alternate } from "./controls";
+import type { Meta, Command } from "../../lib/workspace";
+import { caption, dateToday } from "../../lib/dates";
+import Importer from "./importer";
+import { sample, bounds } from "../../lib/day";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   CalendarDays,
@@ -12,31 +17,29 @@ import {
   LoaderCircle,
   MapPin,
   Megaphone,
-  RotateCcw,
   SendHorizontal,
   Sparkles,
   UserRound,
   TriangleAlert,
 } from "lucide-react";
+import Logout from "../logout";
 import Brand from "../brand";
 import { examples } from "../demo";
 import {
   Day,
   Block,
   Placement,
-  lectures,
   last,
   time,
   label,
   period,
-  windows,
 } from "../../lib/day";
 import { preview, Preview, changed } from "../../lib/solve";
 import type { Interpretation } from "../../lib/interpret";
 import "./workspace.css";
 
 const describe = (p: Placement) =>
-  period(p.start) + " · " + p.teacher + " · " + label(p.room);
+  period(p.start, p.duration) + " · " + p.teacher + " · " + label(p.room);
 const restriction = (b: Block) =>
   label(b.resource) + " · " + time(b.from) + " – " + time(b.to);
 const post = (data: unknown) => ({
@@ -66,8 +69,19 @@ function Notice({ text }: { text: string }) {
     </div>
   );
 }
-function Schedule({ day, proposal }: { day: Day; proposal: Preview | null }) {
+function Schedule({
+  day,
+  proposal,
+  remove,
+  disabled,
+}: {
+  day: Day;
+  proposal: Preview | null;
+  remove: (i: number) => void;
+  disabled: boolean;
+}) {
   const [filter, setFilter] = useState("All classes");
+  const { lectures, windows } = day.catalog ?? sample;
   const rows = lectures
     .filter((l) => l.group === filter || filter === "All classes")
     .sort((a, b) => last(day.rows[a.id]).start - last(day.rows[b.id]).start);
@@ -85,9 +99,11 @@ function Schedule({ day, proposal }: { day: Day; proposal: Preview | null }) {
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           >
-            {["All classes", "SY-A", "SY-B"].map((g) => (
-              <option key={g}>{g}</option>
-            ))}
+            {["All classes", ...new Set(lectures.map((l) => l.group))].map(
+              (g) => (
+                <option key={g}>{g}</option>
+              ),
+            )}
           </select>
         </div>
         <div className="tableHead">
@@ -118,7 +134,7 @@ function Schedule({ day, proposal }: { day: Day; proposal: Preview | null }) {
             >
               <div className="when">
                 <strong>{time(p.start)}</strong>
-                <small>{time(p.start + 60)}</small>
+                <small>{time(p.start + (p.duration ?? 60))}</small>
               </div>
               <div className="subject">
                 <strong>{l.subject}</strong>
@@ -178,8 +194,13 @@ function Schedule({ day, proposal }: { day: Day; proposal: Preview | null }) {
       {day.blocks.length > 0 && (
         <section className="board restrictions">
           <h3>Reported disruptions</h3>
-          {day.blocks.map((b) => (
-            <p key={restriction(b)}>{restriction(b)}</p>
+          {(day.reports ?? day.blocks).map((b, i) => (
+            <div className="reportLine" key={i}>
+              <p>{restriction(b)}</p>
+              <button disabled={disabled} onClick={() => remove(i)}>
+                Remove
+              </button>
+            </div>
           ))}
         </section>
       )}
@@ -194,7 +215,7 @@ function Schedule({ day, proposal }: { day: Day; proposal: Preview | null }) {
           changes are checked before each repair.
         </p>
         {windows.map((w) => (
-          <div key={w.resource}>
+          <div key={restriction(w)}>
             <span>{label(w.resource)}</span>
             {time(w.from)} – {time(w.to)}
           </div>
@@ -209,6 +230,7 @@ function Review({
   limited,
   onApply,
   onKeep,
+  onChoose,
   onDiscard,
   busy,
 }: {
@@ -217,6 +239,7 @@ function Review({
   limited: boolean;
   onApply: () => void;
   onKeep: () => void;
+  onChoose: (id: string, p: Placement) => void;
   onDiscard: () => void;
   busy: boolean;
 }) {
@@ -240,7 +263,7 @@ function Review({
       {!r.affected.length && (
         <p>No lectures affected. Save this restriction for future checks.</p>
       )}
-      {lectures
+      {(day.catalog ?? sample).lectures
         .filter((l) => r.affected.includes(l.id))
         .map((l) => {
           const before = last(day.rows[l.id]),
@@ -268,11 +291,21 @@ function Review({
                 )}
               </strong>
               <p>{r.reasons[l.id]}</p>
-              {after && after.teacher !== before.teacher && (
-                <p>
-                  Confirm {after.teacher} can teach {l.subject} before applying.
-                </p>
-              )}
+              <Alternate
+                day={r.next}
+                id={l.id}
+                start={after?.start ?? before.start}
+                disabled={busy}
+                select={(p) => onChoose(l.id, p)}
+              />
+              {after &&
+                !day.catalog?.qualifications &&
+                after.teacher !== before.teacher && (
+                  <p>
+                    Confirm {after.teacher} can teach {l.subject} before
+                    applying.
+                  </p>
+                )}
             </div>
           );
         })}
@@ -298,9 +331,17 @@ function Review({
   );
 }
 export default function Dashboard() {
+  const [meta, setMeta] = useState<Meta | null>(null);
   const [day, setDay] = useState<Day | null>(null),
     [text, setText] = useState(""),
     [draft, setDraft] = useState<Preview | null>(null);
+  const receive = useCallback(function receive({
+    meta,
+    ...current
+  }: Day & { meta: Meta }) {
+    setMeta(meta);
+    setDay(current);
+  }, []);
   const [busy, setBusy] = useState("load"),
     [error, setError] = useState(""),
     [offline, setOffline] = useState(false),
@@ -308,7 +349,6 @@ export default function Dashboard() {
     [limited, setLimited] = useState(false);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const job = useRef(0),
-    dialog = useRef<HTMLDialogElement>(null),
     input = useRef<HTMLTextAreaElement>(null),
     panel = useRef<HTMLElement>(null);
   function focusPanel() {
@@ -317,32 +357,39 @@ export default function Dashboard() {
       panel.current?.scrollIntoView({ block: "nearest" });
     });
   }
-  async function load(message = "") {
-    const key = ++job.current;
-    setBusy("load");
-    setError("");
-    setDraft(null);
-    setNotes({});
-    setInfo("");
-    try {
-      const res = await fetch("/api/day", { cache: "no-store" });
-      if (!res.ok) throw Error();
-      const data = await res.json();
-      if (key !== job.current) return;
-      setDay(data);
-      setOffline(false);
-      setInfo(message);
-    } catch {
-      if (key === job.current) {
-        setOffline(true);
-        setError(
-          "Could not load your timetable. Check the connection and retry.",
-        );
+  const load = useCallback(
+    async function load(message = "") {
+      const key = ++job.current;
+      setBusy("load");
+      setError("");
+      setDraft(null);
+      setNotes({});
+      setInfo("");
+      try {
+        const res = await fetch("/api/day", { cache: "no-store" });
+        if (res.status === 403) {
+          location.replace("/login");
+          return;
+        }
+        if (!res.ok) throw Error();
+        const data = await res.json();
+        if (key !== job.current) return;
+        receive(data);
+        setOffline(false);
+        setInfo(message);
+      } catch {
+        if (key === job.current) {
+          setOffline(true);
+          setError(
+            "Could not load your timetable. Check the connection and retry.",
+          );
+        }
+      } finally {
+        if (key === job.current) setBusy("");
       }
-    } finally {
-      if (key === job.current) setBusy("");
-    }
-  }
+    },
+    [receive],
+  );
   useEffect(() => {
     const cancel = () => {
       job.current++;
@@ -359,7 +406,7 @@ export default function Dashboard() {
       active = false;
       cancel();
     };
-  }, []);
+  }, [load]);
   function edit(value: string) {
     if (busy === "save" || offline) return;
     job.current++;
@@ -376,7 +423,10 @@ export default function Dashboard() {
     setError("");
     setInfo("");
     try {
-      const response = await fetch("/api/interpret", post({ text }));
+      const response = await fetch(
+        "/api/interpret",
+        post({ text, custom: !!day.catalog }),
+      );
       if (!response.ok) throw Error();
       const result: Interpretation = await response.json();
       if (key !== job.current) return;
@@ -400,8 +450,78 @@ export default function Dashboard() {
       if (key === job.current) setBusy("");
     }
   }
-  async function save(reset = false) {
-    if (!day || busy === "save" || (!reset && !draft)) return;
+  async function act(command: Command) {
+    if (!day || busy || draft || offline) return;
+    setBusy("save");
+    setError("");
+    setInfo("");
+    try {
+      const response = await fetch(
+        "/api/day",
+        post({ ...command, base: day.revision }),
+      );
+      if (response.status === 409) {
+        await load("A different tab updated this timetable. Review it again.");
+        return;
+      }
+      const data = await response.json();
+      if (!response.ok)
+        throw Error(data.error || "Check this change and try again.");
+      receive(data.day);
+      setText("");
+      setNotes(data.notices);
+      setInfo(
+        (
+          {
+            undo: "Change undone.",
+            redo: "Change redone.",
+            remove: "Restriction removed. Check the updated assignments.",
+            manual: "Assignment saved.",
+            subjects: "Faculty settings saved.",
+          } as Record<string, string>
+        )[command.action] ?? "",
+      );
+    } finally {
+      setBusy("");
+    }
+  }
+  async function publish() {
+    if (!day || !meta || busy || draft || offline) return;
+    if (
+      !window.confirm(
+        "Publish " +
+          meta.name +
+          " for " +
+          caption(meta.date) +
+          " to students? This replaces the published version for that timetable and date.",
+      )
+    )
+      return;
+    setBusy("publish");
+    setError("");
+    setInfo("");
+    try {
+      const r = await fetch(
+        "/api/schedule",
+        post({ action: "publish", base: day.revision }),
+      );
+      if (r.status === 403 || r.status === 401) {
+        location.replace("/login");
+        return;
+      }
+      const data = await r.json();
+      if (!r.ok) throw Error(data.error || "Unable to publish.");
+      setInfo("Published to students for " + caption(meta.date) + ".");
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : "Unable to publish. Try again.",
+      );
+    } finally {
+      setBusy("");
+    }
+  }
+  async function save() {
+    if (!day || busy === "save" || !draft) return;
     const key = ++job.current;
     setBusy("save");
     setError("");
@@ -409,15 +529,11 @@ export default function Dashboard() {
     try {
       const res = await fetch(
         "/api/day",
-        post(
-          reset
-            ? { action: "reset", base: day.revision }
-            : {
-                action: "apply",
-                proposal: draft,
-                approveMoves: !!draft?.moves.length,
-              },
-        ),
+        post({
+          action: "apply",
+          proposal: draft,
+          approveMoves: !!draft?.moves.length,
+        }),
       );
       if (res.status === 409) {
         await load(
@@ -428,16 +544,14 @@ export default function Dashboard() {
       if (!res.ok) throw Error();
       const data = await res.json();
       if (key !== job.current) return;
-      setDay(data.day);
+      receive(data.day);
       setNotes(data.notices);
       setText("");
       setDraft(null);
       setInfo(
-        reset
-          ? "Timetable reset."
-          : draft?.affected.some((id) => !draft.next.rows[id].placement)
-            ? "Saved with unresolved lectures. See the timetable for details."
-            : "Changes saved.",
+        draft.affected.some((id) => !draft.next.rows[id].placement)
+          ? "Saved with unresolved lectures. See the timetable for details."
+          : "Changes saved.",
       );
       focusPanel();
     } catch {
@@ -456,23 +570,27 @@ export default function Dashboard() {
       <header>
         <div className="nav shell">
           <Brand />
-          <span>Coordinator dashboard</span>
-          <button
-            className="reset"
-            disabled={!day || busy === "save" || offline}
-            onClick={() => dialog.current?.showModal()}
-          >
-            <RotateCcw />
-            Reset demo
-          </button>
+          <span>Administrator</span>
+          <Logout />
         </div>
       </header>
       <main className="shell">
         <div className="dayTitle">
           <div>
-            <h1>Today’s classes</h1>
+            <h1>
+              {meta && meta.date !== dateToday()
+                ? caption(meta.date)
+                : "Today’s classes"}
+            </h1>
             <p>
-              Sample timetable <span>·</span> 10 AM – 1 PM
+              {day?.catalog ? (
+                <>
+                  Your timetable · {time(bounds(day.catalog).from)} –{" "}
+                  {time(bounds(day.catalog).to)}
+                </>
+              ) : (
+                "Sample timetable · 10 AM – 1 PM"
+              )}
             </p>
           </div>
           <div className="campusCrop" />
@@ -491,131 +609,193 @@ export default function Dashboard() {
             Opening your timetable…
           </p>
         )}
-        {day && (
-          <div className="workspace">
-            <Schedule day={day} proposal={draft} />
-            <aside ref={panel} tabIndex={-1}>
-              <div className="board tool">
-                {draft ? (
-                  <Review
-                    day={day}
-                    r={draft}
-                    limited={limited}
-                    busy={!!busy}
-                    onApply={() => save()}
-                    onKeep={() => {
-                      setDraft(preview(day, draft.add, "same"));
-                      focusPanel();
-                    }}
-                    onDiscard={() => {
-                      edit("");
-                      requestAnimationFrame(() => input.current?.focus());
-                    }}
-                  />
-                ) : (
-                  <>
-                    <h2>
-                      <Sparkles />
-                      Report a disruption
-                    </h2>
-                    <p>
-                      Tell us which teacher or room is unavailable and when.
-                    </p>
-                    {info && (
-                      <div role="status" className="success">
-                        {info}
-                      </div>
-                    )}
-                    {Object.entries(notes).length > 0 && (
-                      <section className="notices">
-                        <h3>
-                          <Megaphone />
-                          Student notices
-                        </h3>
-                        {Object.entries(notes).map(([key, v]) => (
-                          <Notice text={v} key={key + v} />
-                        ))}
-                      </section>
-                    )}
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        review();
+        {day && meta && (
+          <>
+            <Controls
+              day={day}
+              meta={meta}
+              act={act}
+              disabled={!!busy || offline || !!draft}
+            />
+            <div className="publishTools">
+              <button
+                className="btn"
+                disabled={!!busy || offline || !!draft}
+                onClick={publish}
+              >
+                <Megaphone />
+                {busy === "publish" ? "Publishing…" : "Publish to students"}
+              </button>
+              <Importer
+                day={day}
+                disabled={!!busy || offline || !!draft}
+                saved={(data) => {
+                  edit("");
+                  receive(data);
+                  setNotes({});
+                  setInfo("Timetable imported.");
+                }}
+              />
+            </div>
+            <div className="workspace">
+              <Schedule
+                key={day.revision}
+                day={day}
+                proposal={draft}
+                disabled={!!busy || offline || !!draft}
+                remove={(i) => {
+                  if (
+                    window.confirm(
+                      "Remove this report and restore original assignments where possible?",
+                    )
+                  )
+                    act({ action: "remove", index: i }).catch((e) =>
+                      setError(e.message),
+                    );
+                }}
+              />
+              <aside ref={panel} tabIndex={-1}>
+                <div className="board tool">
+                  {draft ? (
+                    <Review
+                      day={day}
+                      r={draft}
+                      limited={limited}
+                      busy={!!busy}
+                      onApply={() => save()}
+                      onChoose={(id, p) =>
+                        setDraft(
+                          preview(day, draft.add, draft.mode, {
+                            ...draft.choices,
+                            [id]: p,
+                          }),
+                        )
+                      }
+                      onKeep={() => {
+                        setDraft(preview(day, draft.add, "same"));
+                        focusPanel();
                       }}
-                    >
-                      <label htmlFor="report">What changed?</label>
-                      <textarea
-                        id="report"
-                        ref={input}
-                        value={text}
-                        maxLength={500}
-                        rows={3}
-                        placeholder="e.g. Patil sir is on leave after 11"
-                        disabled={offline || busy === "save" || busy === "load"}
-                        onChange={(e) => edit(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" && (e.ctrlKey || e.metaKey))
-                            review();
-                        }}
-                      />
-                      {error && !offline && (
-                        <div role="alert" className="error">
-                          {error}
+                      onDiscard={() => {
+                        edit("");
+                        requestAnimationFrame(() => input.current?.focus());
+                      }}
+                    />
+                  ) : (
+                    <>
+                      <h2>
+                        <Sparkles />
+                        Report a disruption
+                      </h2>
+                      <p>
+                        Report a teacher or room as unavailable for{" "}
+                        {caption(meta.date)}. “Today” means this selected date.
+                      </p>
+                      {info && (
+                        <div role="status" className="success">
+                          {info}
                         </div>
                       )}
-                      <button
-                        className="btn"
-                        disabled={offline || !!busy || !text.trim()}
+                      {Object.entries(notes).length > 0 && (
+                        <section className="notices">
+                          <h3>
+                            <Megaphone />
+                            Student notices
+                          </h3>
+                          {Object.entries(notes).map(([key, v]) => (
+                            <Notice text={v} key={key + v} />
+                          ))}
+                        </section>
+                      )}
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          review();
+                        }}
                       >
-                        {busy === "review"
-                          ? "Checking timetable…"
-                          : "Review changes"}
-                        <SendHorizontal />
-                      </button>
-                    </form>
-                    <div className="presets">
-                      <strong>Try an example</strong>
-                      {examples.map(({ text: value, icon: Icon }) => (
-                        <button
-                          key={value}
+                        <label htmlFor="report">What changed?</label>
+                        <textarea
+                          id="report"
+                          ref={input}
+                          value={text}
+                          maxLength={500}
+                          rows={3}
+                          placeholder={
+                            day.catalog
+                              ? "e.g. " +
+                                day.catalog.teachers[0] +
+                                " is absent today"
+                              : "e.g. Patil sir is on leave after 11"
+                          }
                           disabled={
                             offline || busy === "save" || busy === "load"
                           }
-                          onClick={() => {
-                            edit(value);
-                            input.current?.focus();
+                          onChange={(e) => edit(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && (e.ctrlKey || e.metaKey))
+                              review();
                           }}
+                        />
+                        {error && !offline && (
+                          <div role="alert" className="error">
+                            {error}
+                          </div>
+                        )}
+                        <button
+                          className="btn"
+                          disabled={offline || !!busy || !text.trim()}
                         >
-                          <Icon />
-                          {value}
-                          <ArrowRight />
+                          {busy === "review"
+                            ? "Checking timetable…"
+                            : "Review changes"}
+                          <SendHorizontal />
                         </button>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-              <p className="hint">
-                <Info />
-                Changes are saved only after you approve them.
-              </p>
-            </aside>
-          </div>
+                      </form>
+                      <div className="presets">
+                        <strong>Try an example</strong>
+                        {(day.catalog
+                          ? [
+                              {
+                                text:
+                                  day.catalog.teachers[0] + " is absent today",
+                                icon: UserRound,
+                              },
+                              {
+                                text:
+                                  label(day.catalog.rooms[0]) +
+                                  " is closed today",
+                                icon: MapPin,
+                              },
+                            ]
+                          : examples
+                        ).map(({ text: value, icon: Icon }) => (
+                          <button
+                            key={value}
+                            disabled={
+                              offline || busy === "save" || busy === "load"
+                            }
+                            onClick={() => {
+                              edit(value);
+                              input.current?.focus();
+                            }}
+                          >
+                            <Icon />
+                            {value}
+                            <ArrowRight />
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+                <p className="hint">
+                  <Info />
+                  Changes are saved only after you approve them.
+                </p>
+              </aside>
+            </div>
+          </>
         )}
       </main>
-      <dialog ref={dialog} aria-labelledby="reset-title">
-        <h2 id="reset-title">Reset this timetable?</h2>
-        <p>
-          This restores the four sample lectures and clears this session’s
-          reports and notices.
-        </p>
-        <form method="dialog">
-          <button className="outline">Cancel</button>
-          <button className="btn" onClick={() => save(true)}>
-            Reset timetable
-          </button>
-        </form>
-      </dialog>
     </div>
   );
 }
