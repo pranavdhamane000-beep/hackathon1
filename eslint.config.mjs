@@ -1,1 +1,5 @@
-import next from "eslint-config-next/core-web-vitals";export default [...next,{ignores:[".next/**",".local/**",".taste-skill/**","node_modules/**"]}]
+import next from "eslint-config-next/core-web-vitals";
+export default [
+  ...next,
+  { ignores: [".next/**", ".local/**", ".taste-skill/**", "node_modules/**"] },
+];
