@@ -4,11 +4,12 @@ import { mkdir } from "node:fs/promises";
 await mkdir(".local", { recursive: true });
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
-  const page = await browser.newPage({
+  const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
     permissions: ["clipboard-read", "clipboard-write"],
   });
-  page.setDefaultTimeout(7000);
+  const page = await context.newPage();
+  page.setDefaultTimeout(12000);
   page.on("pageerror", (e) =>
     console.log("PAGE ERROR", e.message.slice(0, 200)),
   );
@@ -78,6 +79,45 @@ try {
   await button("Reset demo");
   await button("Reset timetable");
   await page.getByText("Timetable reset.").waitFor();
+  await report(patil);
+  await page.route(
+    "**/api/day",
+    (route) => route.fulfill({ status: 503, json: {} }),
+    { times: 1 },
+  );
+  await button("Apply changes");
+  await button("Reload timetable");
+  await page.locator("textarea:enabled").waitFor();
+  assert.equal(await page.locator(".updated").count(), 0);
+  await report(patil);
+  const other = await page.context().newPage();
+  await other.goto(url + "/dashboard");
+  await other.locator("textarea").fill("Room 301 is closed today");
+  await other.getByRole("button", { name: "Review changes" }).click();
+  await other.getByRole("button", { name: "Apply changes" }).click();
+  await other.getByText("Changes saved.").waitFor();
+  await button("Apply changes");
+  await page.getByText(/changed in another tab/).waitFor();
+  await other.close();
+  await page.route(
+    "**/api/interpret",
+    async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await page.locator("textarea").fill(patil);
+  const lateResponse = page.waitForResponse((r) =>
+    r.url().endsWith("/api/interpret"),
+  );
+  await button("Review changes");
+  await button("Reset demo");
+  await button("Reset timetable");
+  await page.getByText("Timetable reset.").waitFor();
+  await (await lateResponse).finished();
+  await page.waitForLoadState("networkidle");
+  assert.equal(await page.locator(".proposal,.updated").count(), 0);
   console.log(
     "PASS viewport checks, approval, notices, sequential repairs, reset",
   );

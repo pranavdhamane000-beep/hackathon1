@@ -76,3 +76,27 @@ it("rejects bad requests", async () => {
         .status,
     ).toBe(400);
 });
+it("rejects partial, truncated and swapped interpretations", async () => {
+  const patil = {
+    mention: "Patil",
+    resource: "Patil",
+    when: "after 11",
+    from: 660,
+    to: 780,
+  };
+  const lab = {
+    mention: "Lab 2",
+    resource: "Lab 2",
+    when: "today",
+    from: 600,
+    to: 780,
+  };
+  for (const [text, items] of [
+    ["Lab 2 is down today and Smith is absent today", [lab]],
+    ["Patil is absent after 11:30", [patil]],
+    ["Patil is absent today and Lab 2 is down after 11", [patil, lab]],
+  ] as const)
+    expect((await interpret(text, async () => ({ items }))).kind, text).toBe(
+      "clarify",
+    );
+});

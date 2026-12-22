@@ -130,6 +130,7 @@ export async function interpret(
       identify(item.mention) !== resource ||
       !s.includes(normalize(item.mention)) ||
       !s.includes(quote) ||
+      /[:\d]/.test(s[s.indexOf(quote) + quote.length] ?? "") ||
       !span ||
       from !== span.from ||
       to !== span.to
@@ -139,5 +140,16 @@ export async function interpret(
   }
   if (names.some((name) => !blocks.some((b) => b.resource === name)))
     return ask(unclear, "ai");
-  return { kind: "ready", blocks: mergeBlocks(blocks), source: "ai" };
+  const merged = mergeBlocks(blocks);
+  const local = limited(s);
+  if (local.kind === "ready") {
+    if (JSON.stringify(merged) !== JSON.stringify(local.blocks))
+      return ask(unclear, "ai");
+  } else if (names.length > 1 || /[,;]|\b(?:and|also|but|plus)\b/.test(s)) {
+    return ask(
+      "Please report each disruption separately with its own time.",
+      "ai",
+    );
+  }
+  return { kind: "ready", blocks: merged, source: "ai" };
 }
