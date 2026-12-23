@@ -87,13 +87,14 @@ export function preview(
     if (missing > best[0]) return;
     if (index === pending.length) {
       const workload = new Map<string, number>();
+      const totalWorkload = new Map<string, number>();
       for (const l of lectures) {
         const p = occupied[l.id];
-        if (p && p.teacher !== l.original.teacher)
-          workload.set(
-            p.teacher,
-            (workload.get(p.teacher) ?? 0) + (p.duration ?? 60),
-          );
+        if (!p) continue;
+        const dur = p.duration ?? 60;
+        totalWorkload.set(p.teacher, (totalWorkload.get(p.teacher) ?? 0) + dur);
+        if (p.teacher !== l.original.teacher)
+          workload.set(p.teacher, (workload.get(p.teacher) ?? 0) + dur);
       }
       const score = [
         missing,
@@ -101,6 +102,7 @@ export function preview(
         edits,
         delay,
         ...affected.map((id) => (occupied[id] ? 0 : 1)),
+        [...totalWorkload.values()].reduce((s, v) => s + v * v, 0),
         [...workload.values()].reduce((s, v) => s + v * v, 0),
       ];
       if (better(score, best)) {

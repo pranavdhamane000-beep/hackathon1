@@ -19,7 +19,7 @@ it("Patil after 11", () => {
   expect(r.affected).toEqual(["b-dsa"]);
   expect(r.moves).toEqual([]);
   expect(r.next.rows["b-dsa"].placement).toEqual({
-    teacher: "Joshi",
+    teacher: "Deshmukh",
     room: "302",
     start: 660,
   });
@@ -66,4 +66,73 @@ it("shared capacity", () => {
       (e) => !e.placement,
     ),
   ).toBe(true);
+});
+it("prefers least-loaded teacher before higher-loaded teachers", () => {
+  const d = {
+    version: 1 as const,
+    revision: 0,
+    blocks: [],
+    catalog: {
+      teachers: ["Joshi", "Kulkarni", "Deshmukh", "Patil"],
+      rooms: ["301", "302", "303"],
+      labs: [],
+      starts: [540, 600, 660, 720],
+      lectures: [
+        {
+          id: "j1",
+          group: "TY-A",
+          subject: "Math",
+          kind: "classroom" as const,
+          original: { start: 540, teacher: "Joshi", room: "301" },
+        },
+        {
+          id: "j2",
+          group: "TY-B",
+          subject: "Math",
+          kind: "classroom" as const,
+          original: { start: 600, teacher: "Joshi", room: "301" },
+        },
+        {
+          id: "k1",
+          group: "TY-C",
+          subject: "DBMS",
+          kind: "classroom" as const,
+          original: { start: 600, teacher: "Kulkarni", room: "302" },
+        },
+        {
+          id: "p1",
+          group: "SY-B",
+          subject: "DSA",
+          kind: "classroom" as const,
+          original: { start: 660, teacher: "Patil", room: "302" },
+        },
+        {
+          id: "p2",
+          group: "SY-A",
+          subject: "OS",
+          kind: "classroom" as const,
+          original: { start: 720, teacher: "Patil", room: "301" },
+        },
+      ],
+      windows: [
+        { resource: "Joshi", from: 660, to: 780 },
+        { resource: "Kulkarni", from: 660, to: 780 },
+        { resource: "Deshmukh", from: 660, to: 780 },
+      ],
+    },
+    rows: {
+      j1: { placement: { start: 540, teacher: "Joshi", room: "301" } },
+      j2: { placement: { start: 600, teacher: "Joshi", room: "301" } },
+      k1: { placement: { start: 600, teacher: "Kulkarni", room: "302" } },
+      p1: { placement: { start: 660, teacher: "Patil", room: "302" } },
+      p2: { placement: { start: 720, teacher: "Patil", room: "301" } },
+    },
+  };
+  const r = preview(d, [out("Patil", 660)], "later");
+  expect(validate(r.next)).toEqual([]);
+  const assigned = [
+    r.next.rows["p1"].placement?.teacher,
+    r.next.rows["p2"].placement?.teacher,
+  ].sort();
+  expect(assigned).toEqual(["Deshmukh", "Kulkarni"]);
 });

@@ -1,6 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import {
+  CalendarDays,
   CalendarPlus,
   ChevronLeft,
   ChevronRight,
@@ -16,7 +17,15 @@ import {
 } from "lucide-react";
 import { Day, sample, time, label, last, Placement } from "../../lib/day";
 import { options, workload } from "../../lib/choices";
-import { caption, week, plus, formatSlot } from "../../lib/dates";
+import {
+  caption,
+  dateToday,
+  formatDatesInText,
+  formatTimestamp,
+  week,
+  plus,
+  formatSlot,
+} from "../../lib/dates";
 import { download } from "../../lib/export";
 import type { Meta, Command } from "../../lib/workspace";
 import { changed } from "../../lib/solve";
@@ -154,8 +163,8 @@ function Faculty({ day, run }: { day: Day; run: Act }) {
   return (
     <>
       <p>
-        Daily minutes include all scheduled classes. The solver spreads
-        substitute minutes when repairs are otherwise equivalent.
+        Daily minutes include all scheduled classes. The solver spreads total
+        load and substitute minutes evenly when repairs are otherwise equivalent.
       </p>
       <label className="tick">
         <input
@@ -251,6 +260,7 @@ export default function Controls({
   const [date, setDate] = useState(meta.date),
     [name, setName] = useState(meta.name);
   const dates = week(meta.date);
+  const today = dateToday();
   const names = [...new Set(meta.sheets.map((x) => x.name))];
   function open(title: string, d = meta.date, n = meta.name) {
     setName(n);
@@ -349,12 +359,21 @@ export default function Controls({
             const exists = meta.sheets.some(
               (x) => x.date === d && x.name === meta.name,
             );
+            const isToday = d === today;
+            const classes = [exists ? "exists" : "", isToday ? "today" : ""]
+              .filter(Boolean)
+              .join(" ");
             return (
               <button
                 key={d}
-                className={exists ? "exists" : ""}
+                className={classes}
                 aria-pressed={meta.date === d}
-                title={(exists ? "Open " : "Add ") + caption(d)}
+                aria-current={isToday ? "date" : undefined}
+                title={
+                  (isToday ? "Today · " : "") +
+                  (exists ? "Open " : "Add ") +
+                  caption(d)
+                }
                 onClick={() => go(d)}
               >
                 <span>
@@ -367,12 +386,17 @@ export default function Controls({
           <button aria-label="Next week" onClick={() => go(plus(meta.date, 7))}>
             <ChevronRight />
           </button>
-          <input
-            aria-label="Select date"
-            type="date"
-            value={meta.date}
-            onChange={(e) => go(e.target.value)}
-          />
+          <label className="datePicker">
+            <CalendarDays />
+            <span>{caption(meta.date)}</span>
+            <input
+              aria-label="Select date"
+              type="date"
+              value={meta.date}
+              onClick={(e) => e.currentTarget.showPicker?.()}
+              onChange={(e) => go(e.target.value)}
+            />
+          </label>
         </div>
       </fieldset>
       {err && !view && (
@@ -418,7 +442,8 @@ export default function Controls({
                 </button>
               </div>
               <p>
-                Saved to your admin account. Select a weekday to add another date.
+                Saved to your admin account. Select any date in the week bar to
+                add or open it.
               </p>
               {meta.sheets.map((s, i) => (
                 <button
@@ -495,9 +520,9 @@ export default function Controls({
               {meta.log.map((l, i) => (
                 <section className="facultyLine" key={i}>
                   <strong>{l.title}</strong>
-                  <small>{new Date(l.at).toLocaleString()}</small>
+                  <small>{formatTimestamp(l.at)}</small>
                   {l.detail.map((d, j) => (
-                    <p key={j}>{d}</p>
+                    <p key={j}>{formatDatesInText(d)}</p>
                   ))}
                 </section>
               ))}

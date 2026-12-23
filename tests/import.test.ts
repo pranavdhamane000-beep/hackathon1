@@ -12,7 +12,13 @@ it("imports real sessions", () => {
   const d = importDay([row], [["Singh", "09:00-10:30", "Teacher"]]);
   const r = preview(d, [{ resource: "Rao", from: 540, to: 630 }], "later");
   expect(notices(d, r.next)["TY-C"]).toContain("10:30 AM with Singh");
-  expect(() => importDay([row, [...row]], [])).toThrow(/overlap/i);
+  expect(() => importDay([row, [...row]], [])).toThrow(
+    /Rao, A1 and TY-C are already booked/,
+  );
+  const dupNumeric = ["10:00-11:00", "SY-A", "DSA", "Patil", "301", "Classroom"];
+  expect(() => importDay([dupNumeric, [...dupNumeric]], [])).toThrow(
+    /Patil, Room 301 and SY-A are already booked/,
+  );
   expect(() => importDay([row], [["Rao", "10:00-11:00", "Teacher"]])).toThrow(
     /busy/i,
   );

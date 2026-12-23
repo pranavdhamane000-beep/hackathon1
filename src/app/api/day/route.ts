@@ -1,9 +1,9 @@
 import { workspace, summary, schema, transition } from "../../../lib/workspace";
 import { NextRequest, NextResponse } from "next/server";
-import { account, permitted } from "../../../server/auth";
+import { account, isDemoAccount, permitted } from "../../../server/auth";
 import { loadWorkspace, saveDay, MissingDay } from "../../../server/days";
 
-import { notices } from "../../../lib/notices";
+import { activeNotices } from "../../../lib/notices";
 
 export const dynamic = "force-dynamic";
 function reply(data: unknown, status = 200) {
@@ -25,7 +25,13 @@ export async function GET() {
     const u = await account();
     if (u?.role !== "admin" || !u.workspace_id) return reply({}, 403);
     const w = await loadWorkspace(u.workspace_id);
-    return reply({ ...w.day, meta: summary(w) });
+    const meta = summary(w);
+    return reply({
+      ...w.day,
+      meta,
+      demo: isDemoAccount(u),
+      notices: activeNotices(w.day, meta.date),
+    });
   } catch {
     return down();
   }
@@ -63,17 +69,9 @@ export async function POST(req: NextRequest) {
     )
       return reply({}, 409);
     const meta = summary(result);
-    const drafts = ["apply", "manual", "remove"].includes(cmd.action)
-      ? notices(day, next)
-      : {};
     return reply({
-      day: { ...next, meta },
-      notices: Object.fromEntries(
-        Object.entries(drafts).map(([k, v]) => [
-          k,
-          v?.replace(" · Today\n", " · " + meta.date + "\n"),
-        ]),
-      ),
+      day: { ...next, meta, demo: isDemoAccount(u) },
+      notices: activeNotices(next, meta.date),
     });
   } catch (e) {
     return e instanceof MissingDay ? reply({}, 409) : down();

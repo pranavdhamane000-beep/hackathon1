@@ -2,7 +2,7 @@ import { z } from "zod";
 import { NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { randomUUID, timingSafeEqual } from "node:crypto";
-import { collegeWorkspace, query } from "../../../server/days";
+import { collegeWorkspace, createDay, query } from "../../../server/days";
 import {
   cookieName,
   digest,
@@ -43,6 +43,35 @@ export async function POST(req: NextRequest) {
       jar.delete(cookieName);
       return json({ url: "/login" });
     }
+    if (data?.action === "demo") {
+      if (limited("demo:" + (req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local")))
+        return json({ error: "Too many demo requests. Please wait a minute." }, 429);
+      const workspace = await createDay();
+      const id = randomUUID();
+      const email = `demo-${id}@demo.classrescue.local`;
+      const hash = token() + ":" + "0".repeat(128);
+      await query(
+        "INSERT INTO cr_accounts(id,email,display_name,password_hash,role,workspace_id) VALUES($1,$2,$3,$4,'admin',$5)",
+        [id, email, "Demo Tester", hash, workspace],
+      );
+      const raw = token();
+      await query(
+        "INSERT INTO cr_sessions(token_hash,account_id,expires_at) VALUES($1,$2,now()+interval '24 hours')",
+        [digest(raw), id],
+      );
+      if (old)
+        await query("DELETE FROM cr_sessions WHERE token_hash=$1", [
+          digest(old),
+        ]);
+      jar.set(cookieName, raw, {
+        path: "/",
+        maxAge: 86400,
+        httpOnly: true,
+        sameSite: "lax",
+        secure: !!process.env.RENDER || req.nextUrl.protocol === "https:",
+      });
+      return json({ url: "/dashboard", demo: true });
+    }
     const input = fields.safeParse(data).data;
     if (!input)
       return json(
@@ -76,7 +105,11 @@ export async function POST(req: NextRequest) {
         row?.password_hash ?? token() + ":" + "0".repeat(128),
       ).split(":");
       const key = await passwordKey(password, salt);
-      if (!row || !timingSafeEqual(key, Buffer.from(stored, "hex")))
+      if (
+        !row ||
+        email.endsWith("@demo.classrescue.local") ||
+        !timingSafeEqual(key, Buffer.from(stored, "hex"))
+      )
         return json({ error: "Email or password is incorrect." }, 401);
       id = String(row.id);
       access = String(row.role);

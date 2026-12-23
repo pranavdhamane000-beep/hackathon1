@@ -7,10 +7,9 @@ import {
   GraduationCap,
   ShieldCheck,
 } from "lucide-react";
-import { judgingCode } from "../../lib/registration";
 import Brand from "../brand";
 import "./login.css";
-export default function Form({ showCode }: { showCode: boolean }) {
+export default function Form() {
   const [register, setRegister] = useState(false),
     [admin, setAdmin] = useState(false),
     [visible, setVisible] = useState(false),
@@ -147,37 +146,20 @@ export default function Form({ showCode }: { showCode: boolean }) {
               )}
               {register && admin && (
                 <div className="adminEntry">
-                  <div>
-                    <label htmlFor="admin-code">Admin registration code</label>
-                    {showCode && (
-                      <button
-                        type="button"
-                        title="Fill in the code"
-                        onClick={(e) => {
-                          const field =
-                            e.currentTarget.form?.elements.namedItem("code");
-                          if (field instanceof HTMLInputElement) {
-                            field.value = judgingCode;
-                            field.focus();
-                          }
-                        }}
-                      >
-                        {judgingCode}
-                      </button>
-                    )}
-                  </div>
+                  <label htmlFor="admin-code">Admin registration code</label>
                   <input
                     id="admin-code"
                     name="code"
                     required
-                    type={showCode ? "text" : "password"}
+                    type="password"
                     autoCapitalize="none"
                     autoComplete="off"
                     aria-describedby="admin-help"
                   />
                   <small id="admin-help">
-                    {showCode ? "Tap the code to fill it in. " : ""}All admins
-                    can edit and publish the same college timetable.
+                    Contact your college administrator for the registration
+                    code. All admins can edit and publish the same college
+                    timetable.
                   </small>
                 </div>
               )}
@@ -205,6 +187,41 @@ export default function Form({ showCode }: { showCode: boolean }) {
             >
               {register ? "Sign in" : "Create account"}
             </button>
+          </div>
+          <div className="demoLogin">
+            <button
+              type="button"
+              className="demoBtn"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                setError("");
+                try {
+                  const r = await fetch("/api/auth", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action: "demo" }),
+                  });
+                  const result = await r.json();
+                  if (!r.ok) {
+                    setError(result.error ?? "Unable to start demo.");
+                    return;
+                  }
+                  window.location.replace(result.url);
+                } catch {
+                  setError("Connection failed. Please try again.");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              Try demo workspace
+              <ArrowRight size={17} />
+            </button>
+            <small>
+              Opens an isolated sandbox timetable without affecting live college
+              records.
+            </small>
           </div>
         </div>
       </section>

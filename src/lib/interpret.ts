@@ -18,18 +18,14 @@ function parser(c?: Catalog) {
             .replace(/^room\s*/, "")
             .replace(/^lab\s*/, "lab "),
     );
+  const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const mentions = (s: string) =>
     c
       ? resources.filter((name) =>
           new RegExp(
-            "(?<![\\\\p{L}\\\\d])" +
-              name
-                .toLowerCase()
-                .replace(
-                  /[.*+?^${}()|[\]\\]/g,
-                  "\\const mentions = (s: string) =>",
-                ) +
-              "(?![\\\\p{L}\\\\d])",
+            "(?<![\\p{L}\\d])" +
+              escapeRe(name.toLowerCase()) +
+              "(?![\\p{L}\\d])",
             "u",
           ).test(s),
         )
@@ -78,9 +74,16 @@ function parser(c?: Catalog) {
   }
   function limited(s: string): Interpretation {
     const blocks: Block[] = [];
-    for (const part of s.split(
-      /(?:\s*(?:;|, and| and |,)\s*)(?=(?:patil|joshi|deshmukh|kulkarni|lab\s*\d+|room\s*\d+) (?:is |has |won't |will |pcs |unavailable |absent |closed |down ))/,
-    )) {
+    const resourceNames = c
+      ? [...resources]
+          .sort((a, b) => b.length - a.length)
+          .map((r) => escapeRe(r.toLowerCase()))
+          .join("|") + "|lab\\s*\\d+|room\\s*\\d+"
+      : "patil|joshi|deshmukh|kulkarni|lab\\s*\\d+|room\\s*\\d+";
+    const splitter = new RegExp(
+      `(?:\\s*(?:;|, and| and |,)\\s*)(?=(?:${resourceNames}) (?:is |has |won't |will |pcs |computers |unavailable |absent |closed |down ))`,
+    );
+    for (const part of s.split(splitter)) {
       const m =
         /^(.+?)\s+(?:(?:is|are|has|will be|will|has a|is on|on)\s+)?(?:on leave|leave|absent|sick|not available|not working|unavailable|out|away|closed|down|won't be there|won't come|won't be available|meeting|broken|offline|busy)\s+(.+)$/.exec(
           part.trim(),
@@ -92,11 +95,14 @@ function parser(c?: Catalog) {
           "Which period is affected today? Include the name and a time within the timetable.",
         );
       for (const name of m[1].split(/, ?(?:and )?| and /)) {
-        const resource = identify(
-          name
-            .replace(/^(prof\.?|dr\.?|mr\.?|ms\.?) /, "")
-            .replace(/ (sir|ma'am|madam|pcs|computers)$/, ""),
-        );
+        const trimmed = name.trim();
+        const resource =
+          identify(trimmed) ??
+          identify(
+            trimmed
+              .replace(/^(prof\.?|dr\.?|mr\.?|ms\.?) /, "")
+              .replace(/ (sir|ma'am|madam|pcs|computers)$/, ""),
+          );
         const b = blockSchema.safeParse({ resource, ...span });
         if (!b.success || b.data.from >= end || b.data.to <= start)
           return ask(unclear);

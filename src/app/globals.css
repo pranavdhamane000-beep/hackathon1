@@ -368,7 +368,7 @@ summary::-webkit-details-marker {
 summary svg {
   flex: none;
 }
-details[open] summary svg {
+.home details[open] summary svg {
   transform: rotate(45deg);
 }
 details p {
@@ -616,7 +616,6 @@ footer .brand {
 }
 .work .publishTools .importer {
   margin: 0;
-  order: -1;
 }
 .work .publishTools > .btn {
   min-height: 44px;

@@ -1,4 +1,14 @@
 import { expect, it, vi } from "vitest";
+vi.mock("../src/server/auth", () => ({
+  account: vi.fn(async () => ({
+    id: "test-admin",
+    display_name: "Admin",
+    role: "admin",
+    workspace_id: "test-ws",
+    class_name: null,
+  })),
+  permitted: () => true,
+}));
 import { POST } from "../src/app/api/interpret/route";
 it("uses Groq only on the server", async () => {
   vi.stubEnv("GROQ_API_KEY", "fake-test-key");

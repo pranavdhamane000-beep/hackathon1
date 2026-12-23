@@ -28,6 +28,16 @@
   font-size: 15px;
   color: var(--muted);
 }
+.work .nav .demoBadge {
+  font-size: 12px;
+  font-weight: 680;
+  color: #184fa0;
+  background: #e7f1ff;
+  border: 1px solid #c3d9ff;
+  padding: 4px 10px;
+  border-radius: 99px;
+  white-space: nowrap;
+}
 .work button,
 .work h2,
 .work h3,
@@ -227,6 +237,42 @@ dialog {
 }
 .availability summary svg:last-child {
   margin-left: auto;
+  transition: transform 0.17s ease;
+}
+.availability[open] summary svg {
+  transform: none;
+}
+.availability[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.availability .availGroup {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: var(--border);
+}
+.availability .availGroup h4 {
+  margin: 0 0 6px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 680;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.availability .availGroup h4 svg {
+  width: 15px;
+  height: 15px;
+}
+.availability .availRow {
+  padding-top: 8px;
+  font-size: 15px;
+  gap: 12px;
+}
+.availability .booked {
+  color: var(--muted);
+  font-style: italic;
 }
 .availability div {
   padding-top: 10px;
@@ -259,7 +305,7 @@ dialog p {
 }
 .tool textarea {
   display: block;
-  resize: vertical;
+  resize: none;
   width: 100%;
   min-height: 100px;
   border: 1px solid #b6c6da;
@@ -349,7 +395,15 @@ dialog p {
 }
 .proposal p.caption {
   font-size: 13px;
-  margin-bottom: 6px;
+  margin-bottom: 10px;
+}
+.proposal p.subhead {
+  font-size: 12px;
+  font-weight: 680;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 4px;
 }
 .change {
   border-top: var(--border);
@@ -420,6 +474,56 @@ dialog p {
   min-height: 36px;
   margin-top: 6px;
   justify-content: start;
+}
+.work dialog.publishDialog {
+  width: min(94%, 480px);
+  padding: 0;
+}
+.publishDialog .bar {
+  padding: 14px 22px;
+  border-bottom: var(--border);
+}
+.publishDialog .bar button {
+  width: 40px;
+}
+.publishBody {
+  padding: 18px 22px 22px;
+}
+.publishBody > p {
+  margin: 0 0 16px;
+  color: var(--ink);
+}
+.publishBody .error strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.publishBody .error p {
+  color: #7c3513;
+  font-size: 14px;
+  margin: 8px 0 6px;
+}
+.publishBody .error ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+.publishBody .error li {
+  display: list-item;
+  margin: 0;
+  font-size: 14px;
+}
+.publishActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+.publishActions button {
+  min-height: 44px;
+  padding: 10px 18px;
+  font-size: 15px;
 }
 .work dialog {
   width: min(92%, 440px);

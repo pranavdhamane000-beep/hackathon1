@@ -128,19 +128,24 @@ export default function Importer({
                   No free periods supplied. Replacements will be unavailable.
                 </p>
               )}
-              {review.catalog.lectures.map(
-                ({ id, original: p, subject, group }) => (
+              {[...review.catalog.lectures]
+                .sort((a, b) => a.original.start - b.original.start)
+                .map(({ id, original: p, subject, group }) => (
                   <div className="record" key={id}>
                     {period(p.start, p.duration)} · {group} · {subject} ·{" "}
                     {p.teacher} · {p.room}
                   </div>
-                ),
-              )}
-              {review.catalog.windows.map((w, i) => (
-                <div key={i} className="record">
-                  {w.resource} free · {period(w.from, w.to - w.from)}
-                </div>
-              ))}
+                ))}
+              {[...review.catalog.windows]
+                .sort(
+                  (a, b) =>
+                    a.from - b.from || a.resource.localeCompare(b.resource),
+                )
+                .map((w, i) => (
+                  <div key={i} className="record">
+                    {w.resource} free · {period(w.from, w.to - w.from)}
+                  </div>
+                ))}
             </>
           ) : (
             <>

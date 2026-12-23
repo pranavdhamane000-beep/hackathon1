@@ -74,13 +74,70 @@
 .work .week button.exists {
   color: #174ea6;
   background: #edf5ff;
+  padding-bottom: 11px;
+}
+.work .week button.exists::after {
+  content: "";
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 5px;
+  height: 5px;
+  border-radius: 99px;
+  background: currentColor;
+  opacity: 0.7;
+}
+.work .week button.today {
+  box-shadow: inset 0 0 0 1.5px var(--blue);
+  color: #143f96;
+  font-weight: 660;
 }
 .work .week button[aria-pressed="true"],
 .work .week button[aria-pressed="true"]:enabled:hover {
   background: var(--blue);
   color: white;
+  box-shadow: none;
 }
-.week input,
+.datePicker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  background: white;
+  border: 1px solid #cbd6e6;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font: 560 14px var(--body);
+  min-height: 44px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.datePicker svg {
+  color: var(--blue);
+  width: 17px;
+  height: 17px;
+}
+.datePicker:hover {
+  background: #f5f8ff;
+  border-color: #9fb7e0;
+}
+.datePicker:focus-within {
+  outline: 3px solid #9e4900;
+  outline-offset: 2px;
+}
+.datePicker input[type="date"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  padding: 0;
+  border: 0;
+  min-height: 0;
+}
 .work .manage input:not([type="checkbox"]),
 .work .manage select,
 .work .alt select {
@@ -213,8 +270,9 @@
   .work .week button strong {
     font-size: 14px;
   }
-  .week input {
+  .datePicker {
     width: 100%;
+    justify-content: center;
     margin-top: 6px;
   }
   .work .toolbar button {

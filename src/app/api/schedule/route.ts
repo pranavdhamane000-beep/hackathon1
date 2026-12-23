@@ -1,4 +1,4 @@
-import { account, json, permitted } from "../../../server/auth";
+import { account, isDemoAccount, json, permitted } from "../../../server/auth";
 import { loadWorkspace, query } from "../../../server/days";
 import { sample, last, label, period } from "../../../lib/day";
 import { summary } from "../../../lib/workspace";
@@ -42,6 +42,8 @@ export async function POST(req: Request) {
   const w = await loadWorkspace(user.workspace_id);
   if (w.day.revision !== body.base)
     return json({ error: "Schedule changed. Refresh before publishing." }, 409);
+  if (isDemoAccount(user))
+    return json({ ok: true, demo: true });
   const { name, date } = summary(w);
   const catalog = w.day.catalog ?? sample;
   const groups = Array.from(new Set(catalog.lectures.map((l) => l.group))).map(

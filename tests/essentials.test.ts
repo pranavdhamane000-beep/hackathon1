@@ -4,6 +4,8 @@ import { preview } from "../src/lib/solve";
 import { apply } from "../src/lib/session";
 import { options, manual, restore, qualify } from "../src/lib/choices";
 import { workspace, transition, summary } from "../src/lib/workspace";
+import { activeNotices } from "../src/lib/notices";
+import { formatDatesInText } from "../src/lib/dates";
 const block = { resource: "Patil", from: 660, to: 780 };
 it("supports checked alternatives, undo, redo, release and history", () => {
   const d = initialDay(),
@@ -65,5 +67,43 @@ it("keeps named schedules and dates independent", () => {
   expect(summary(next).sheets).toHaveLength(3);
   expect(transition(next, { action: "switch", index: 1 }).day.blocks).toEqual([
     block,
+  ]);
+  expect(summary(next).log[0].detail[0]).toContain("Main timetable · ");
+  expect(summary(next).log[0].detail[0]).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+  expect(formatDatesInText("Main timetable · 2026-12-27")).toBe(
+    "Main timetable · 27 Dec 2026",
+  );
+});
+it("keeps active student notices across manual reassignment, undo and redo", () => {
+  const fullBlock = { resource: "Patil", from: 600, to: 780 };
+  const w = workspace(initialDay());
+  const applied = transition(w, {
+    action: "apply",
+    proposal: preview(w.day, [fullBlock], "later"),
+    approveMoves: false,
+  });
+  expect(Object.keys(activeNotices(applied.day, "2026-12-26")).sort()).toEqual([
+    "SY-A",
+    "SY-B",
+  ]);
+  const manualEdit = transition(applied, {
+    action: "manual",
+    id: "b-dsa",
+    placement: { start: 660, teacher: "Joshi", room: "302" },
+  });
+  const afterManual = activeNotices(manualEdit.day, "2026-12-26");
+  expect(afterManual["SY-A"]).toContain("SY-A · 26 Dec 2026");
+  expect(afterManual["SY-B"]).toContain("Joshi");
+  const undone = transition(manualEdit, { action: "undo" });
+  expect(Object.keys(activeNotices(undone.day, "2026-12-26")).sort()).toEqual([
+    "SY-A",
+    "SY-B",
+  ]);
+  const undoneAll = transition(undone, { action: "undo" });
+  expect(activeNotices(undoneAll.day, "2026-12-26")).toEqual({});
+  const redone = transition(undoneAll, { action: "redo" });
+  expect(Object.keys(activeNotices(redone.day, "2026-12-26")).sort()).toEqual([
+    "SY-A",
+    "SY-B",
   ]);
 });

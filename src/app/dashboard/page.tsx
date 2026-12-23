@@ -21,6 +21,7 @@ import {
   Sparkles,
   UserRound,
   TriangleAlert,
+  X,
 } from "lucide-react";
 import Logout from "../logout";
 import Brand from "../brand";
@@ -69,6 +70,35 @@ function Notice({ text }: { text: string }) {
     </div>
   );
 }
+function remainingSlots(day: Day, w: Block) {
+  const catalog = day.catalog ?? sample;
+  const blocked = day.blocks
+    .filter((b) => b.resource === w.resource && b.from < w.to && b.to > w.from)
+    .map((b) => ({
+      from: Math.max(b.from, w.from),
+      to: Math.min(b.to, w.to),
+    }));
+  const booked = catalog.lectures
+    .flatMap((l) => {
+      const p = day.rows[l.id].placement;
+      if (!p || (p.teacher !== w.resource && p.room !== w.resource)) return [];
+      const to = p.start + (p.duration ?? 60);
+      return p.start < w.to && to > w.from
+        ? [{ from: Math.max(p.start, w.from), to: Math.min(to, w.to) }]
+        : [];
+    });
+  const busy = [...blocked, ...booked].sort((a, b) => a.from - b.from);
+  const free: { from: number; to: number }[] = [];
+  let cursor = w.from;
+  for (const s of busy) {
+    if (s.from > cursor) free.push({ from: cursor, to: s.from });
+    cursor = Math.max(cursor, s.to);
+  }
+  if (cursor < w.to) free.push({ from: cursor, to: w.to });
+  const fullyBlocked =
+    free.length === 0 && blocked.some((b) => b.from <= w.from && b.to >= w.to);
+  return { free, status: free.length ? null : fullyBlocked ? "Unavailable" : "Fully booked" };
+}
 function Schedule({
   day,
   proposal,
@@ -81,7 +111,9 @@ function Schedule({
   disabled: boolean;
 }) {
   const [filter, setFilter] = useState("All classes");
-  const { lectures, windows } = day.catalog ?? sample;
+  const { lectures, windows, teachers, rooms } = day.catalog ?? sample;
+  const teacherWindows = windows.filter((w) => teachers.includes(w.resource));
+  const roomWindows = windows.filter((w) => rooms.includes(w.resource));
   const rows = lectures
     .filter((l) => l.group === filter || filter === "All classes")
     .sort((a, b) => last(day.rows[a.id]).start - last(day.rows[b.id]).start);
@@ -211,15 +243,49 @@ function Schedule({
           <ChevronDown />
         </summary>
         <p>
-          Free periods in the original timetable. New reports and applied
-          changes are checked before each repair.
+          Live remaining free periods after current assignments and reported
+          disruptions.
         </p>
-        {windows.map((w) => (
-          <div key={restriction(w)}>
-            <span>{label(w.resource)}</span>
-            {time(w.from)} – {time(w.to)}
-          </div>
-        ))}
+        {teacherWindows.length > 0 && (
+          <section className="availGroup">
+            <h4>
+              <UserRound />
+              Teachers
+            </h4>
+            {teacherWindows.map((w) => {
+              const { free, status } = remainingSlots(day, w);
+              return (
+                <div className="availRow" key={restriction(w)}>
+                  <span>{label(w.resource)}</span>
+                  <span className={status ? "booked" : ""}>
+                    {status ??
+                      free.map((s) => `${time(s.from)} – ${time(s.to)}`).join(", ")}
+                  </span>
+                </div>
+              );
+            })}
+          </section>
+        )}
+        {roomWindows.length > 0 && (
+          <section className="availGroup">
+            <h4>
+              <MapPin />
+              Rooms &amp; Labs
+            </h4>
+            {roomWindows.map((w) => {
+              const { free, status } = remainingSlots(day, w);
+              return (
+                <div className="availRow" key={restriction(w)}>
+                  <span>{label(w.resource)}</span>
+                  <span className={status ? "booked" : ""}>
+                    {status ??
+                      free.map((s) => `${time(s.from)} – ${time(s.to)}`).join(", ")}
+                  </span>
+                </div>
+              );
+            })}
+          </section>
+        )}
       </details>
     </div>
   );
@@ -252,11 +318,10 @@ function Review({
       </h2>
       <p className="caption">
         {limited
-          ? "Limited mode · Rule-based interpretation"
+          ? "Rule-based interpretation (AI service offline)"
           : "AI interpretation"}
-        <br />
-        Unavailable
       </p>
+      <p className="subhead">Marked unavailable</p>
       {r.add.map((b) => (
         <strong key={restriction(b)}>{restriction(b)}</strong>
       ))}
@@ -335,22 +400,32 @@ export default function Dashboard() {
   const [day, setDay] = useState<Day | null>(null),
     [text, setText] = useState(""),
     [draft, setDraft] = useState<Preview | null>(null);
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [isDemo, setIsDemo] = useState(false);
   const receive = useCallback(function receive({
     meta,
+    notices: nextNotices,
+    demo,
     ...current
-  }: Day & { meta: Meta }) {
+  }: Day & {
+    meta: Meta;
+    notices?: Record<string, string>;
+    demo?: boolean;
+  }) {
     setMeta(meta);
     setDay(current);
+    if (typeof demo === "boolean") setIsDemo(demo);
+    if (nextNotices) setNotes(nextNotices);
   }, []);
   const [busy, setBusy] = useState("load"),
     [error, setError] = useState(""),
     [offline, setOffline] = useState(false),
     [info, setInfo] = useState(""),
     [limited, setLimited] = useState(false);
-  const [notes, setNotes] = useState<Record<string, string>>({});
   const job = useRef(0),
     input = useRef<HTMLTextAreaElement>(null),
-    panel = useRef<HTMLElement>(null);
+    panel = useRef<HTMLElement>(null),
+    publishDialog = useRef<HTMLDialogElement>(null);
   function focusPanel() {
     requestAnimationFrame(() => {
       panel.current?.focus({ preventScroll: true });
@@ -485,18 +560,12 @@ export default function Dashboard() {
       setBusy("");
     }
   }
-  async function publish() {
+  function openPublish() {
     if (!day || !meta || busy || draft || offline) return;
-    if (
-      !window.confirm(
-        "Publish " +
-          meta.name +
-          " for " +
-          caption(meta.date) +
-          " to students? This replaces the published version for that timetable and date.",
-      )
-    )
-      return;
+    publishDialog.current?.showModal();
+  }
+  async function confirmPublish() {
+    if (!day || !meta || busy || draft || offline) return;
     setBusy("publish");
     setError("");
     setInfo("");
@@ -511,8 +580,16 @@ export default function Dashboard() {
       }
       const data = await r.json();
       if (!r.ok) throw Error(data.error || "Unable to publish.");
-      setInfo("Published to students for " + caption(meta.date) + ".");
+      publishDialog.current?.close();
+      setInfo(
+        data.demo
+          ? "Demo mode: publish simulated for " +
+              caption(meta.date) +
+              " (live student timetables unchanged)."
+          : "Published to students for " + caption(meta.date) + ".",
+      );
     } catch (e) {
+      publishDialog.current?.close();
       setError(
         e instanceof Error ? e.message : "Unable to publish. Try again.",
       );
@@ -571,6 +648,7 @@ export default function Dashboard() {
         <div className="nav shell">
           <Brand />
           <span>Administrator</span>
+          {isDemo && <strong className="demoBadge">Demo sandbox</strong>}
           <Logout />
         </div>
       </header>
@@ -618,14 +696,6 @@ export default function Dashboard() {
               disabled={!!busy || offline || !!draft}
             />
             <div className="publishTools">
-              <button
-                className="btn"
-                disabled={!!busy || offline || !!draft}
-                onClick={publish}
-              >
-                <Megaphone />
-                {busy === "publish" ? "Publishing…" : "Publish to students"}
-              </button>
               <Importer
                 day={day}
                 disabled={!!busy || offline || !!draft}
@@ -636,7 +706,97 @@ export default function Dashboard() {
                   setInfo("Timetable imported.");
                 }}
               />
+              <button
+                className="btn"
+                disabled={!!busy || offline || !!draft}
+                onClick={openPublish}
+              >
+                <Megaphone />
+                {busy === "publish" ? "Publishing…" : "Publish to students"}
+              </button>
             </div>
+            <dialog
+              className="publishDialog"
+              ref={publishDialog}
+              aria-labelledby="publish-title"
+              onCancel={(e) => {
+                if (busy === "publish") e.preventDefault();
+              }}
+            >
+              {(() => {
+                const unresolved = (day.catalog ?? sample).lectures.filter(
+                  (l) => !day.rows[l.id].placement,
+                );
+                return (
+                  <>
+                    <div className="bar">
+                      <h2 id="publish-title">Publish to students</h2>
+                      <button
+                        aria-label="Close"
+                        disabled={busy === "publish"}
+                        onClick={() => publishDialog.current?.close()}
+                      >
+                        <X />
+                      </button>
+                    </div>
+                    <div className="publishBody">
+                      <p>
+                        Publish <strong>{meta.name}</strong> for{" "}
+                        <strong>{caption(meta.date)}</strong>?{" "}
+                        {isDemo
+                          ? "Demo mode simulates publishing without changing live student schedules."
+                          : "This replaces the published version for that timetable and date."}
+                      </p>
+                      {unresolved.length > 0 && (
+                        <div className="error" role="alert">
+                          <strong>
+                            <TriangleAlert />
+                            {unresolved.length} unresolved{" "}
+                            {unresolved.length === 1 ? "lecture" : "lectures"}{" "}
+                            still open
+                          </strong>
+                          <p>
+                            Unassigned lectures will show as “Awaiting
+                            assignment” to students:
+                          </p>
+                          <ul>
+                            {unresolved.map((l) => {
+                              const p = last(day.rows[l.id]);
+                              return (
+                                <li key={l.id}>
+                                  {l.group} · {l.subject} ·{" "}
+                                  {period(p.start, p.duration)}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      )}
+                      <div className="publishActions">
+                        <button
+                          className="outline"
+                          disabled={busy === "publish"}
+                          onClick={() => publishDialog.current?.close()}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          className="btn"
+                          disabled={busy === "publish"}
+                          onClick={confirmPublish}
+                        >
+                          {busy === "publish"
+                            ? "Publishing…"
+                            : unresolved.length > 0
+                              ? "Publish anyway"
+                              : "Publish to students"}
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
+            </dialog>
             <div className="workspace">
               <Schedule
                 key={day.revision}

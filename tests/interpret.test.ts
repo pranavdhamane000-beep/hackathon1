@@ -1,4 +1,14 @@
-import { it, expect } from "vitest";
+import { it, expect, vi } from "vitest";
+vi.mock("../src/server/auth", () => ({
+  account: vi.fn(async () => ({
+    id: "test-admin",
+    display_name: "Admin",
+    role: "admin",
+    workspace_id: "test-ws",
+    class_name: null,
+  })),
+  permitted: () => true,
+}));
 import { interpret } from "../src/lib/interpret";
 import { POST } from "../src/app/api/interpret/route";
 const offline = async () => {
@@ -99,4 +109,48 @@ it("rejects partial, truncated and swapped interpretations", async () => {
     expect((await interpret(text, async () => ({ items }))).kind, text).toBe(
       "clarify",
     );
+});
+it("handles custom catalogs with special characters and word boundaries", async () => {
+  const custom = {
+    teachers: ["Dr. Rao (CS)", "Mehta"],
+    rooms: ["Lab 1", "Lab 10", "201"],
+    labs: ["Lab 1", "Lab 10"],
+    starts: [540, 600, 660],
+    windows: [],
+    lectures: [
+      {
+        id: "l0",
+        group: "TY-A",
+        subject: "AI",
+        kind: "classroom" as const,
+        original: { start: 540, duration: 60, teacher: "Dr. Rao (CS)", room: "201" },
+      },
+      {
+        id: "l1",
+        group: "TY-B",
+        subject: "ML Lab",
+        kind: "lab" as const,
+        original: { start: 600, duration: 60, teacher: "Mehta", room: "Lab 10" },
+      },
+    ],
+  };
+  const r1 = await interpret("Lab 10 is closed today", offline, custom);
+  expect(r1).toEqual({
+    kind: "ready",
+    source: "limited",
+    blocks: [{ resource: "Lab 10", from: 540, to: 660 }],
+  });
+  const r2 = await interpret(
+    "Dr. Rao (CS) is absent today and Mehta is unavailable after 10",
+    offline,
+    custom,
+  );
+  expect(r2).toEqual({
+    kind: "ready",
+    source: "limited",
+    blocks: [
+      { resource: "Dr. Rao (CS)", from: 540, to: 660 },
+      { resource: "Mehta", from: 600, to: 660 },
+    ],
+  });
 });

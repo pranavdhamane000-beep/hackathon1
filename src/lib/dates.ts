@@ -21,3 +21,18 @@ export const caption = (date: string) =>
     year: "numeric",
     timeZone: "UTC",
   });
+export const formatTimestamp = (iso: string) =>
+  new Date(iso).toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "Asia/Kolkata",
+  });
+export const formatDatesInText = (text: string) =>
+  text.replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (m) => {
+    const parsed = new Date(m);
+    return Number.isNaN(parsed.getTime()) ? m : caption(m);
+  });

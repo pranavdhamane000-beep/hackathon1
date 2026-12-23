@@ -1,5 +1,5 @@
 import Papa from "papaparse";
-import { Catalog, Day } from "./day";
+import { Catalog, Day, label } from "./day";
 import { mergeBlocks, validate } from "./rules";
 export const headers = [
   ["Time", "Class", "Subject", "Faculty", "Room", "Type"],
@@ -101,21 +101,28 @@ export function importDay(rows: string[][], free: string[][]): Day {
       room = resource(r, kind, where);
     for (const l of c.lectures) {
       const p = l.original;
-      if (
-        from < p.start + p.duration! &&
-        p.start < to &&
-        (p.teacher === teacher ||
-          p.room === room ||
-          group.toLowerCase() === l.group.toLowerCase())
-      )
-        throw Error(
-          where +
-            " overlaps lecture " +
-            (Number(l.id.slice(1)) + 1) +
-            " · " +
-            (teacher === p.teacher ? teacher : room === p.room ? room : group) +
-            " is already booked.",
-        );
+      if (from < p.start + p.duration! && p.start < to) {
+        const conflicts: string[] = [];
+        if (p.teacher === teacher) conflicts.push(teacher);
+        if (p.room === room) conflicts.push(label(room));
+        if (group.toLowerCase() === l.group.toLowerCase())
+          conflicts.push(group);
+        if (conflicts.length) {
+          const list =
+            conflicts.length === 1
+              ? conflicts[0]
+              : conflicts.slice(0, -1).join(", ") + " and " + conflicts.at(-1);
+          throw Error(
+            where +
+              " overlaps lecture " +
+              (Number(l.id.slice(1)) + 1) +
+              " · " +
+              list +
+              (conflicts.length === 1 ? " is" : " are") +
+              " already booked.",
+          );
+        }
+      }
     }
     c.lectures.push({
       id: "l" + i,

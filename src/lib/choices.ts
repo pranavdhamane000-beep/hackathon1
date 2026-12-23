@@ -39,7 +39,11 @@ export function options(day: Day, id: string, start: number) {
       if (!issues(id, q, used, day.blocks, c).length) result.push(q);
     }
   }
-  return result;
+  return result.sort(
+    (a, b) =>
+      workload(day, a.teacher, id).minutes -
+      workload(day, b.teacher, id).minutes,
+  );
 }
 export function manual(day: Day, id: string, p: Placement): Day {
   const l = (day.catalog ?? sample).lectures.find((x) => x.id === id);

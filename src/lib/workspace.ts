@@ -5,7 +5,7 @@ import { Preview } from "./solve";
 import { blockSchema, validate } from "./rules";
 import { manual, qualify, restore } from "./choices";
 import { importDay } from "./import";
-import { dateToday, formatSlot } from "./dates";
+import { caption, dateToday, formatSlot } from "./dates";
 type Log = { at: string; title: string; detail: string[] };
 type Sheet = {
   name: string;
@@ -111,7 +111,7 @@ export function transition(state: Workspace, command: Command): Workspace {
       copy.log = [
         {
           title: "Copied original lectures",
-          detail: [s.name + " · " + s.date],
+          detail: [s.name + " · " + caption(s.date)],
           at: new Date().toISOString(),
         },
       ];

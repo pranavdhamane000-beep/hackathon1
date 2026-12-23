@@ -1,4 +1,3 @@
-import { judgingCode } from "../lib/registration";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
@@ -6,11 +5,14 @@ import { query } from "./days";
 export const cookieName = "cr_login";
 export type Account = {
   id: string;
+  email: string;
   display_name: string;
   role: "student" | "admin";
   workspace_id: string | null;
   class_name: string | null;
 };
+export const isDemoAccount = (u: Pick<Account, "email">) =>
+  u.email.endsWith("@demo.classrescue.local");
 export const digest = (s: string) =>
   createHash("sha256").update(s).digest("hex");
 export const token = () => randomBytes(32).toString("hex");
@@ -18,7 +20,7 @@ export async function account() {
   const raw = (await cookies()).get(cookieName)?.value;
   if (!raw) return null;
   const [row] = await query(
-    "SELECT a.id,a.display_name,a.role,a.workspace_id,a.class_name FROM cr_sessions s JOIN cr_accounts a ON s.account_id=a.id WHERE s.token_hash=$1 AND s.expires_at>now()",
+    "SELECT a.id,a.email,a.display_name,a.role,a.workspace_id,a.class_name FROM cr_sessions s JOIN cr_accounts a ON s.account_id=a.id WHERE s.token_hash=$1 AND s.expires_at>now()",
     [digest(raw)],
   );
   return row as Account | undefined;
@@ -42,8 +44,6 @@ export function passwordKey(password: string, salt: string) {
   );
 }
 export function validCode(code: string) {
-  if (process.env.DISABLE_PUBLIC_ADMIN_CODE !== "true")
-    return code === judgingCode;
   const secret = process.env.ADMIN_REGISTRATION_CODE;
   return (
     !!secret &&
